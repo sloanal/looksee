@@ -92,8 +92,8 @@ export function itemsInRoomWhere(roomId: string) {
 }
 
 /**
- * Personal catalog ("Just My Stuff"): titles the user has rated, plus titles
- * they created that are in no room yet. Titles are global per tmdbId, so a
+ * Personal catalog ("Just My Stuff"): titles the user has rated or tagged, plus
+ * titles they created that are in no room yet. Titles are global per tmdbId, so a
  * user who rates a title first created by another household still owns it in
  * their personal catalog even though they share no room with the creator.
  * Spread these clauses into a Prisma `OR`.
@@ -101,6 +101,7 @@ export function itemsInRoomWhere(roomId: string) {
 export function personalCatalogClauses(userId: string) {
   return [
     { preferences: { some: { userId } } },
+    { tags: { some: { tag: { userId } } } },
     { createdByUserId: userId, mediaItemRooms: { none: {} } },
   ]
 }
@@ -122,11 +123,11 @@ export function noVisibleRoomWhere(userId: string, viewerRoomIds: readonly strin
 
 /**
  * A user may act on a title iff they created it, they have their own
- * UserMediaPreference on it (personal catalog), or they are currently a member
+ * UserMediaPreference or tag on it (personal catalog), or they are currently a member
  * of at least one room the title belongs to (via MediaItemRoom). The legacy
  * MediaItem.roomId column is not membership and must not be used for access.
  * Losing the last shared room (leave/kick) revokes room-based access while
- * leaving the user's own preference — and therefore their personal-catalog
+ * leaving the user's own preference and tags — and therefore their personal-catalog
  * access — intact.
  */
 export async function userCanAccessMediaItem(
@@ -142,6 +143,11 @@ export async function userCanAccessMediaItem(
         select: { id: true },
         take: 1,
       },
+      tags: {
+        where: { tag: { userId } },
+        select: { tagId: true },
+        take: 1,
+      },
       mediaItemRooms: {
         where: { room: { memberships: { some: { userId } } } },
         select: { roomId: true },
@@ -153,6 +159,7 @@ export async function userCanAccessMediaItem(
   if (!mediaItem) return false
   if (mediaItem.createdByUserId === userId) return true
   if (mediaItem.preferences.length > 0) return true
+  if (mediaItem.tags.length > 0) return true
   return mediaItem.mediaItemRooms.length > 0
 }
 

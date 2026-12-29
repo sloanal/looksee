@@ -13,6 +13,7 @@ import { ChoiceCard } from '@/components/ui/choice-card'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
+import { ROOM_OR_TAG_HINT } from '@/lib/rooms'
 
 export default function RoomSetupPage() {
   const { data: session, status } = useSession()
@@ -230,7 +231,7 @@ export default function RoomSetupPage() {
           <form onSubmit={handleCreateRoom} className='space-y-4'>
             {error && <Notice variant='error'>{error}</Notice>}
 
-            <Field label='Room name' htmlFor='roomName'>
+            <Field label='Room name' htmlFor='roomName' help={ROOM_OR_TAG_HINT}>
               <Input
                 id='roomName'
                 type='text'

@@ -14,6 +14,7 @@ interface RoomsSectionProps {
   onInvite: (room: SettingsRoom) => void
   onMembers: (room: SettingsRoom) => void
   onRename: (room: SettingsRoom) => void
+  onTag: (room: SettingsRoom) => void
   onLeave: (room: SettingsRoom) => void
   onDelete: (room: SettingsRoom) => void
 }
@@ -26,6 +27,7 @@ export function RoomsSection({
   onInvite,
   onMembers,
   onRename,
+  onTag,
   onLeave,
   onDelete,
 }: RoomsSectionProps) {
@@ -73,6 +75,7 @@ export function RoomsSection({
               onInvite={onInvite}
               onMembers={onMembers}
               onRename={onRename}
+              onTag={onTag}
               onLeave={onLeave}
               onDelete={onDelete}
             />

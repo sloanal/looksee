@@ -1,7 +1,9 @@
 'use client'
 
 import { ReactNode, useEffect, useRef, useState } from 'react'
+import { Tag } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { formatRuntime } from '@/components/MediaCard'
 import {
   CastSection,
@@ -24,7 +26,9 @@ import {
 import { PosterImage } from '@/components/PosterImage'
 import { StreamingProviders } from '@/components/StreamingProviders'
 import { AddedBySection, RecommendedBySection, SubmissionInfo } from '@/components/SubmissionMeta'
+import { TagBadges } from '@/components/TagBadges'
 import { WhoWantsToWatch } from '@/components/WhoWantsToWatch'
+import { TitleTag } from '@/lib/tags'
 import { cn } from '@/lib/utils'
 
 export interface TitleDetailPreference extends HouseholdPreference {
@@ -38,6 +42,8 @@ export interface TitleDetailItem extends MediaDetailItem {
   myPreference?: TitleDetailPreference | null
   otherPreferences?: HouseholdMember[] | null
   submission?: SubmissionInfo | null
+  /** The viewer's own tags; private to them. */
+  tags?: TitleTag[] | null
 }
 
 interface TitleDetailProps {
@@ -47,6 +53,8 @@ interface TitleDetailProps {
   trailer?: boolean
   /** Off for a queue card far from the frame: skips credits and where-to-watch. */
   extras?: boolean
+  /** Shows the viewer's tags with a button that calls this. Left off, tags stay hidden. */
+  onEditTags?: () => void
   className?: string
 }
 
@@ -62,6 +70,7 @@ export function TitleDetail({
   viewer,
   trailer = true,
   extras = true,
+  onEditTags,
   className,
 }: TitleDetailProps) {
   const { trailerUrl, loadingTrailer, credits, loadingCredits } = useTitleMedia(item, {
@@ -134,6 +143,18 @@ export function TitleDetail({
           )}
         </div>
       </div>
+
+      {onEditTags && (
+        <DetailSection title='Your tags'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <TagBadges tags={item.tags} size='md' className='gap-1.5' />
+            <Button type='button' variant='outline' size='sm' onClick={onEditTags}>
+              <Tag className='h-3.5 w-3.5' aria-hidden />
+              {item.tags && item.tags.length > 0 ? 'Edit tags' : 'Add tags'}
+            </Button>
+          </div>
+        </DetailSection>
+      )}
 
       {trailer && (
         <TrailerSection item={item} trailerUrl={trailerUrl} loadingTrailer={loadingTrailer} />

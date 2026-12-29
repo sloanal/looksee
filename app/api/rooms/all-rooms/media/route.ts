@@ -4,6 +4,8 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { buildSourceMeta, serializePublicMediaItem } from '@/lib/media-attribution'
 import { notifyRoomAdditions } from '@/lib/push'
+import { addTagsToTitle } from '@/lib/tag-store'
+import { parseTagNames } from '@/lib/tags'
 
 // POST /api/rooms/all-rooms/media - Create a media item and add it to all rooms the user is a member of
 export async function POST(request: NextRequest) {
@@ -40,6 +42,11 @@ export async function POST(request: NextRequest) {
         { error: 'Title, type, status, and excitement are required' },
         { status: 400 },
       )
+    }
+
+    const tags = parseTagNames(body.tags)
+    if (!tags.ok) {
+      return NextResponse.json({ error: tags.error }, { status: 400 })
     }
 
     const validExcitementValues = [1, 3, 5]
@@ -168,6 +175,8 @@ export async function POST(request: NextRequest) {
         ratedAt: now,
       },
     })
+
+    await addTagsToTitle(session.user.id, mediaItem.id, tags.names)
 
     return NextResponse.json({ mediaItem: serializePublicMediaItem(mediaItem) })
   } catch (error: any) {

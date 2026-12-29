@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, LogOut, Pencil, Sofa, Trash2, UserPlus, Users } from 'lucide-react'
+import { ArrowRight, LogOut, Pencil, Sofa, Tag, Trash2, UserPlus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { MenuItem, MenuPanel, MenuTrigger } from '@/components/ui/menu'
@@ -25,6 +25,7 @@ interface RoomCardProps {
   onInvite: (room: SettingsRoom) => void
   onMembers: (room: SettingsRoom) => void
   onRename: (room: SettingsRoom) => void
+  onTag: (room: SettingsRoom) => void
   onLeave: (room: SettingsRoom) => void
   onDelete: (room: SettingsRoom) => void
 }
@@ -35,6 +36,7 @@ export function RoomCard({
   onInvite,
   onMembers,
   onRename,
+  onTag,
   onLeave,
   onDelete,
 }: RoomCardProps) {
@@ -112,6 +114,9 @@ export function RoomCard({
                 Rename room
               </MenuItem>
             )}
+            <MenuItem icon={Tag} onClick={() => runMenuAction(() => onTag(room))}>
+              {room.memberCount === 1 ? 'Turn into a tag' : 'Copy to a tag'}
+            </MenuItem>
             {isOwner
               ? (
                 <MenuItem

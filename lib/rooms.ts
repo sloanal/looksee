@@ -10,6 +10,10 @@ export function notifyRoomsChanged() {
   window.dispatchEvent(new Event(ROOMS_CHANGED_EVENT))
 }
 
+/** Shown wherever a room gets its name, to catch rooms about to be used as lists. */
+export const ROOM_OR_TAG_HINT =
+  'Rooms are for watching with other people. Sorting titles for yourself? Tag them instead.'
+
 export function formatTitleCount(count: number): string {
   return `${count} ${count === 1 ? 'title' : 'titles'}`
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { buildRecommendations } from '@/lib/recommendations'
+import { parseTagIds } from '@/lib/tag-store'
 
 // POST /api/recommendations - Get watch recommendations for "Just My Stuff", "All Rooms", or a specific room
 export async function POST(request: NextRequest) {
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
 
   const roomId = request.nextUrl.searchParams.get('roomId')
   const body = await request.json()
-  const { mode, typePreference, genres, avoidOthersExcitement } = body
+  const { mode, typePreference, genres, tagIds, avoidOthersExcitement } = body
 
   const outcome = await buildRecommendations({
     viewerUserId: session.user.id,
@@ -20,6 +21,7 @@ export async function POST(request: NextRequest) {
     mode: mode === 'me' ? 'me' : 'room',
     typePreference,
     genres,
+    tagIds: parseTagIds(tagIds),
     avoidOthersExcitement: avoidOthersExcitement === true,
   })
 

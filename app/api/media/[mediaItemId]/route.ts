@@ -92,11 +92,11 @@ export async function PATCH(
 //     remove MediaItemRoom joins and all preferences (AND-413).
 //   - Otherwise detach: remove the MediaItemRoom joins for the rooms the caller
 //     may remove it from (creator: any room they belong to; member: rooms where
-//     they added it or which they own). The caller's own preference is removed
-//     only when the title is then in none of their rooms — i.e. it leaves their
+//     they added it or which they own). The caller's own preference and tags are
+//     removed only when the title is then in none of their rooms — i.e. it leaves their
 //     catalog rather than being silently unrated while still visible.
-//   - Title in none of the caller's rooms but rated by them (personal catalog)
-//     -> remove only their preference.
+//   - Title in none of the caller's rooms but rated or tagged by them (personal
+//     catalog) -> remove only their preference and tags.
 //   - Nothing removable -> 403. Other households and their ratings are never
 //     touched.
 export async function DELETE(
@@ -119,6 +119,7 @@ export async function DELETE(
         createdByUserId: true,
         mediaItemRooms: { select: { roomId: true, addedByUserId: true } },
         preferences: { where: { userId }, select: { id: true }, take: 1 },
+        tags: { where: { tag: { userId } }, select: { tagId: true }, take: 1 },
       },
     })
 
@@ -151,7 +152,13 @@ export async function DELETE(
         })
       )
       .map((mir) => mir.roomId)
-    const hasOwnPreference = mediaItem.preferences.length > 0
+    const inOwnCatalog = mediaItem.preferences.length > 0 || mediaItem.tags.length > 0
+    // Ratings and tags both hold a title in the caller's catalog, so leaving it
+    // means dropping both.
+    const leaveCatalog = () => [
+      prisma.userMediaPreference.deleteMany({ where: { mediaItemId, userId } }),
+      prisma.mediaItemTag.deleteMany({ where: { mediaItemId, tag: { userId } } }),
+    ]
 
     if (isCreator && sharedJoins.length === itemRoomIds.length) {
       await prisma.mediaItem.delete({ where: { id: mediaItemId } })
@@ -159,8 +166,8 @@ export async function DELETE(
     }
 
     if (removableRoomIds.length === 0) {
-      if (sharedJoins.length === 0 && hasOwnPreference) {
-        await prisma.userMediaPreference.deleteMany({ where: { mediaItemId, userId } })
+      if (sharedJoins.length === 0 && inOwnCatalog) {
+        await prisma.$transaction(leaveCatalog())
         return NextResponse.json({ success: true, deleted: false, removedFromRoomIds: [] })
       }
       return NextResponse.json(
@@ -178,9 +185,7 @@ export async function DELETE(
       prisma.mediaItemRoom.deleteMany({
         where: { mediaItemId, roomId: { in: removableRoomIds } },
       }),
-      ...(leavesCatalog
-        ? [prisma.userMediaPreference.deleteMany({ where: { mediaItemId, userId } })]
-        : []),
+      ...(leavesCatalog ? leaveCatalog() : []),
     ])
 
     return NextResponse.json({

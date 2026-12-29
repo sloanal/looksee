@@ -10,6 +10,7 @@ import {
   Link as LinkIcon,
   Popcorn,
   Sparkles,
+  Tag,
   Tv,
   User,
   Users,
@@ -25,8 +26,10 @@ import {
   useSelectedRoomName,
 } from '@/components/PageHeader'
 import { BackButton } from '@/components/ui/back-button'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { FilterChip } from '@/components/ui/chip'
 import { ChoiceCard } from '@/components/ui/choice-card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field } from '@/components/ui/field'
@@ -47,7 +50,10 @@ import {
   HouseholdMember,
   HouseholdPreference,
 } from '@/components/HouseholdExcitementRow'
+import { TagBadges } from '@/components/TagBadges'
 import { TitleDetailModal } from '@/components/TitleDetailModal'
+import { useTags } from '@/components/useTags'
+import { TitleTag } from '@/lib/tags'
 import {
   CardActions,
   CardBadge,
@@ -99,6 +105,7 @@ interface Recommendation {
   myPreference: HouseholdPreference | null
   otherPreferences: HouseholdMember[]
   submission?: SubmissionInfo | null
+  tags?: TitleTag[]
 }
 
 interface RecommendationParams {
@@ -106,6 +113,7 @@ interface RecommendationParams {
   mode: 'me' | 'room'
   typePreference: string
   genres: string[]
+  tagIds: string[]
   avoidOthersExcitement: boolean
 }
 
@@ -124,11 +132,13 @@ export default function WatchPage() {
     : 'Pick something to put on tonight.'
 
   const viewer = useViewer()
+  const { tags: myTags } = useTags()
 
   const [step, setStep] = useState<'who' | 'preferences' | 'results'>('who')
   const [mode, setMode] = useState<'me' | 'room'>('me')
   const [typePreference, setTypePreference] = useState('any')
   const [selectedGenres, setSelectedGenres] = useState<string[]>([])
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   // Off by default: Just Me ranks everything the viewer hasn't watched. On, it
   // drops anything another member is still waiting to watch (see the label).
   const [avoidOthersExcitement, setAvoidOthersExcitement] = useState(false)
@@ -217,6 +227,7 @@ export default function WatchPage() {
             mode: params.mode,
             typePreference: params.typePreference,
             genres: params.genres,
+            tagIds: params.tagIds,
             avoidOthersExcitement: params.mode === 'me' ? params.avoidOthersExcitement : undefined,
           }),
           signal: controller.signal,
@@ -250,6 +261,7 @@ export default function WatchPage() {
     mode,
     typePreference,
     genres: selectedGenres,
+    tagIds: selectedTagIds,
     avoidOthersExcitement,
   }
 
@@ -289,6 +301,7 @@ export default function WatchPage() {
       mode,
       typePreference,
       genres: selectedGenres,
+      tagIds: selectedTagIds,
       avoidOthersExcitement,
     })
   }, [
@@ -297,6 +310,7 @@ export default function WatchPage() {
     mode,
     typePreference,
     selectedGenres,
+    selectedTagIds,
     avoidOthersExcitement,
     fetchRecommendations,
     cancelInFlightRequest,
@@ -338,6 +352,13 @@ export default function WatchPage() {
           isFavorite,
         },
       }
+    setRecommendations((prev) => prev.map(patch))
+    setDetailModalItem((prev) => (prev ? patch(prev) : prev))
+  }
+
+  const applyTags = (itemId: string, tags: TitleTag[]) => {
+    const patch = (rec: Recommendation): Recommendation =>
+      rec.id === itemId ? { ...rec, tags } : rec
     setRecommendations((prev) => prev.map(patch))
     setDetailModalItem((prev) => (prev ? patch(prev) : prev))
   }
@@ -437,6 +458,37 @@ export default function WatchPage() {
                   <option value='show'>Show</option>
                 </Select>
               </Field>
+
+              {myTags.length > 0 && (
+                <div role='group' aria-labelledby='watch-tags-label'>
+                  <span
+                    id='watch-tags-label'
+                    className='block text-sm font-medium text-foreground'
+                  >
+                    Your tags
+                  </span>
+                  <p className='mb-2 mt-0.5 text-xs text-muted-foreground'>
+                    Picks only from titles with every tag you choose, including ones already seen.
+                  </p>
+                  <div className='flex max-h-48 flex-wrap gap-2 overflow-y-auto p-0.5'>
+                    {myTags.map((tag) => (
+                      <FilterChip
+                        key={tag.id}
+                        selected={selectedTagIds.includes(tag.id)}
+                        onToggle={() =>
+                          setSelectedTagIds((prev) =>
+                            prev.includes(tag.id)
+                              ? prev.filter((id) => id !== tag.id)
+                              : [...prev, tag.id]
+                          )}
+                      >
+                        <Tag className='h-3.5 w-3.5 flex-shrink-0' aria-hidden />
+                        <span className='truncate'>{tag.name}</span>
+                      </FilterChip>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className='mb-2 flex items-center justify-between'>
@@ -634,6 +686,7 @@ export default function WatchPage() {
                             runtimeMinutes={rec.runtimeMinutes}
                           />
                           <CardGenres genres={rec.genres} maxDisplay={3} />
+                          <TagBadges tags={rec.tags} className='mb-1.5' />
                           {rec.description && <CardDescription>{rec.description}</CardDescription>}
                           {isTmdbItem(rec) && (
                             <StreamingProviders
@@ -666,16 +719,27 @@ export default function WatchPage() {
 
                     <CardActions className='flex items-center justify-between gap-2'>
                       <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => handleMarkAsWatched(rec.id)}
-                          disabled={markingWatchedId === rec.id}
-                          className='-ml-2 text-muted-foreground hover:text-foreground'
-                        >
-                          <CheckCircle2 className='h-4 w-4' />
-                          {markingWatchedId === rec.id ? 'Marking as watched...' : 'Mark as watched'}
-                        </Button>
+                        {rec.myPreference?.isWatched
+                          ? (
+                            <Badge variant='muted'>
+                              <CheckCircle2 className='h-3 w-3' aria-hidden />
+                              Watched
+                            </Badge>
+                          )
+                          : (
+                            <Button
+                              variant='ghost'
+                              size='sm'
+                              onClick={() => handleMarkAsWatched(rec.id)}
+                              disabled={markingWatchedId === rec.id}
+                              className='-ml-2 text-muted-foreground hover:text-foreground'
+                            >
+                              <CheckCircle2 className='h-4 w-4' />
+                              {markingWatchedId === rec.id
+                                ? 'Marking as watched...'
+                                : 'Mark as watched'}
+                            </Button>
+                          )}
                       </div>
                       <FavoriteButton
                         mediaItemId={rec.id}
@@ -696,6 +760,7 @@ export default function WatchPage() {
           item={detailModalItem}
           viewer={viewer}
           onFavoriteChange={(isFavorite) => applyFavorite(detailModalItem.id, isFavorite)}
+          onTagsChange={(tags) => applyTags(detailModalItem.id, tags)}
           onClose={() => setDetailModalItem(null)}
         />
       )}

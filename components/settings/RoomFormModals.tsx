@@ -7,6 +7,7 @@ import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Notice } from '@/components/ui/notice'
 import { ROOM_NAME_MAX_LENGTH } from '@/components/RenameRoomModal'
+import { ROOM_OR_TAG_HINT } from '@/lib/rooms'
 
 export interface JoinedRoomResult {
   room: { id: string; name: string; inviteCode: string }
@@ -178,7 +179,7 @@ function CreateRoomForm({ onCreated }: Pick<CreateRoomModalProps, 'onCreated'>) 
       />
       <ModalBody className='space-y-4'>
         {error && <Notice variant='error'>{error}</Notice>}
-        <Field label='Room name' htmlFor='create-room-name'>
+        <Field label='Room name' htmlFor='create-room-name' help={ROOM_OR_TAG_HINT}>
           <Input
             id='create-room-name'
             type='text'

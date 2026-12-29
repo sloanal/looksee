@@ -15,11 +15,12 @@ import {
 
 type Db = Prisma.TransactionClient | typeof prisma
 
-/** Everything in the caller's own library: what they rated, plus what they added. */
+/** Everything in the caller's own library: what they rated or tagged, plus what they added. */
 function myLibraryWhere(userId: string) {
   return {
     OR: [
       { preferences: { some: { userId } } },
+      { tags: { some: { tag: { userId } } } },
       { createdByUserId: userId },
     ],
   }

@@ -10,7 +10,6 @@ import {
   Link as LinkIcon,
   Popcorn,
   Sparkles,
-  Tag,
   Tv,
   User,
   Users,
@@ -29,7 +28,6 @@ import { BackButton } from '@/components/ui/back-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { FilterChip } from '@/components/ui/chip'
 import { ChoiceCard } from '@/components/ui/choice-card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field } from '@/components/ui/field'
@@ -51,6 +49,7 @@ import {
   HouseholdPreference,
 } from '@/components/HouseholdExcitementRow'
 import { TagBadges } from '@/components/TagBadges'
+import { TagSelect } from '@/components/TagSelect'
 import { TitleDetailModal } from '@/components/TitleDetailModal'
 import { useTags } from '@/components/useTags'
 import { TitleTag } from '@/lib/tags'
@@ -460,34 +459,18 @@ export default function WatchPage() {
               </Field>
 
               {myTags.length > 0 && (
-                <div role='group' aria-labelledby='watch-tags-label'>
-                  <span
-                    id='watch-tags-label'
-                    className='block text-sm font-medium text-foreground'
-                  >
-                    Your tags
-                  </span>
-                  <p className='mb-2 mt-0.5 text-xs text-muted-foreground'>
-                    Picks only from titles with every tag you choose, including ones already seen.
-                  </p>
-                  <div className='flex max-h-48 flex-wrap gap-2 overflow-y-auto p-0.5'>
-                    {myTags.map((tag) => (
-                      <FilterChip
-                        key={tag.id}
-                        selected={selectedTagIds.includes(tag.id)}
-                        onToggle={() =>
-                          setSelectedTagIds((prev) =>
-                            prev.includes(tag.id)
-                              ? prev.filter((id) => id !== tag.id)
-                              : [...prev, tag.id]
-                          )}
-                      >
-                        <Tag className='h-3.5 w-3.5 flex-shrink-0' aria-hidden />
-                        <span className='truncate'>{tag.name}</span>
-                      </FilterChip>
-                    ))}
-                  </div>
-                </div>
+                <Field
+                  label='Your tags'
+                  htmlFor='watch-tags'
+                  help="Picking a tag includes titles you've already seen."
+                >
+                  <TagSelect
+                    id='watch-tags'
+                    value={selectedTagIds}
+                    onChange={setSelectedTagIds}
+                    className='w-full'
+                  />
+                </Field>
               )}
 
               <div>

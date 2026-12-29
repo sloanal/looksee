@@ -27,7 +27,6 @@ import {
 } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { FilterChip } from '@/components/ui/chip'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -59,8 +58,8 @@ import { InviteRoomModal } from '@/components/settings/InviteRoomModal'
 import { RoomToTagModal, RoomToTagRoom } from '@/components/RoomToTagModal'
 import { SoloRoomNudge } from '@/components/SoloRoomNudge'
 import { TagBadges } from '@/components/TagBadges'
+import { TagSelect } from '@/components/TagSelect'
 import { RoomSummary, useRooms } from '@/components/useRooms'
-import { useTags } from '@/components/useTags'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { SubmissionInfo } from '@/components/SubmissionMeta'
 import { RatingFields } from '@/components/RatingFields'
@@ -176,7 +175,6 @@ export default function BrowsePage() {
 
   const viewer = useViewer()
   const { rooms } = useRooms()
-  const { tags: myTags } = useTags()
   const selectedRoom = rooms.find((room) => room.id === roomId) ?? null
 
   const [items, setItems] = useState<MediaItem[]>([])
@@ -279,24 +277,12 @@ export default function BrowsePage() {
     setTagFilter([tagParam])
   }, [tagParam, clearFilters])
 
-  // The opened tag may be past the edge of a long chip row.
-  const tagRowRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const row = tagRowRef.current
-    const chip = tagParam && row?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (row && chip) {
-      row.scrollLeft += chip.getBoundingClientRect().left - row.getBoundingClientRect().left - 16
-    }
-  }, [tagParam, myTags])
-
   const dropTagParam = () => {
     if (tagParam) router.replace(`/browse?roomId=${roomId ?? 'all-rooms'}`, { scroll: false })
   }
 
-  const toggleTagFilter = (tagId: string) => {
-    setTagFilter((prev) =>
-      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
-    )
+  const changeTagFilter = (tagIds: string[]) => {
+    setTagFilter(tagIds)
     dropTagParam()
   }
 
@@ -556,6 +542,23 @@ export default function BrowsePage() {
           {/* One row that scrolls sideways on phones, so the sticky header stays short. */}
           <div className='no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5'>
             <Select
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              aria-label='Genre'
+              className={cn(filterSelectClassName, 'max-w-[11rem] sm:max-w-none')}
+            >
+              <option value='all'>All Genres</option>
+              {genreChoices.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
+            </Select>
+
+            <TagSelect
+              value={tagFilter}
+              onChange={changeTagFilter}
+              aria-label='Tags'
+              className='h-10 max-w-[10rem] flex-shrink-0 sm:max-w-none sm:flex-1'
+            />
+
+            <Select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               aria-label='Type'
@@ -566,16 +569,6 @@ export default function BrowsePage() {
               <option value='show'>Shows</option>
               <option value='video'>Videos</option>
               <option value='link'>Links</option>
-            </Select>
-
-            <Select
-              value={genreFilter}
-              onChange={(e) => setGenreFilter(e.target.value)}
-              aria-label='Genre'
-              className={cn(filterSelectClassName, 'max-w-[11rem] sm:max-w-none')}
-            >
-              <option value='all'>All Genres</option>
-              {genreChoices.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
             </Select>
 
             <Select
@@ -605,26 +598,6 @@ export default function BrowsePage() {
               ))}
             </Select>
           </div>
-
-          {myTags.length > 0 && (
-            <div
-              ref={tagRowRef}
-              role='group'
-              aria-label='Filter by your tags'
-              className='no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5'
-            >
-              {myTags.map((tag) => (
-                <FilterChip
-                  key={tag.id}
-                  selected={tagFilter.includes(tag.id)}
-                  onToggle={() => toggleTagFilter(tag.id)}
-                >
-                  <Tag className='h-3.5 w-3.5 flex-shrink-0' aria-hidden />
-                  <span className='truncate'>{tag.name}</span>
-                </FilterChip>
-              ))}
-            </div>
-          )}
         </div>
       </PageHeaderBar>
 

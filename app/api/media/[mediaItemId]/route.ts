@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { userCanAccessMediaItem, userMayRemoveFromRoom } from '@/lib/visibility'
+import { userMayRemoveFromRoom } from '@/lib/rooms'
+import { userCanAccessMediaItem } from '@/lib/visibility'
 import { serializePublicMediaItem } from '@/lib/media-attribution'
 
 // PATCH /api/media/[mediaItemId] - Update a media item

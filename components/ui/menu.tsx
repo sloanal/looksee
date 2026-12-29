@@ -1,6 +1,6 @@
 'use client'
 
-import { ButtonHTMLAttributes, forwardRef, ReactNode } from 'react'
+import { ButtonHTMLAttributes, forwardRef, ReactNode, useLayoutEffect, useRef } from 'react'
 import { LucideIcon, MoreVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -39,9 +39,24 @@ interface MenuPanelProps {
   align?: 'left' | 'right'
 }
 
+/** Height of the fixed bottom nav plus a little air. */
+const BOTTOM_GAP = 96
+
 export function MenuPanel({ children, className, align = 'right' }: MenuPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // On the last card there is nothing left to scroll, so items under the nav
+  // could never be reached. Slide the menu up by however much it runs over.
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    const overrun = panel.getBoundingClientRect().bottom - (window.innerHeight - BOTTOM_GAP)
+    if (overrun > 0) panel.style.transform = `translateY(${-Math.ceil(overrun)}px)`
+  }, [])
+
   return (
     <div
+      ref={panelRef}
       role='menu'
       className={cn(
         'absolute z-20 mt-1 min-w-[11rem] overflow-hidden rounded-xl border border-border bg-popover py-1 text-popover-foreground shadow-pop',

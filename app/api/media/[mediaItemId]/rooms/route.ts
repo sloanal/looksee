@@ -5,9 +5,9 @@ import { prisma } from '@/lib/prisma'
 import {
   serializeVisibleRooms,
   userCanAccessMediaItem,
-  userMayRemoveFromRoom,
   visibleRoomInclude,
 } from '@/lib/visibility'
+import { userMayRemoveFromRoom } from '@/lib/rooms'
 import { buildSourceMeta, serializePublicMediaItem } from '@/lib/media-attribution'
 import { notifyRoomAdditions } from '@/lib/push'
 

@@ -1,6 +1,6 @@
 import { matchQueryGroups } from '@/lib/search-normalize'
 
-export type SearchMatchField = 'title' | 'recommender' | 'notes' | 'year'
+export type SearchMatchField = 'title' | 'recommender' | 'notes' | 'tag' | 'year'
 
 export type SearchablePreference = {
   userId: string
@@ -11,13 +11,19 @@ export type SearchablePreference = {
 
 /**
  * Which fields of a title match the query, as seen by one viewer: the title, its release
- * year, the viewer's own recommender/notes/context, and the recommender name of
+ * year, the viewer's own recommender/notes/context and tags, and the recommender name of
  * preferences belonging to members the viewer currently shares a visible room with.
  * Co-members' notes/context are private (see lib/visibility.ts) and are never matched,
  * so a search cannot reveal what they contain. Null = no match.
  */
 export function matchMediaSearch(
-  item: { title: string; releaseDate: string | null; preferences: SearchablePreference[] },
+  item: {
+    title: string
+    releaseDate: string | null
+    preferences: SearchablePreference[]
+    /** The viewer's own tags; see viewerTagsInclude. */
+    tags: { tag: { name: string } }[]
+  },
   search: string,
   viewerUserId: string,
   visibleMemberIds: Set<string>,
@@ -39,6 +45,7 @@ export function matchMediaSearch(
       ['title', [item.title]],
       ['recommender', recommender],
       ['notes', notes],
+      ['tag', item.tags.map(({ tag }) => tag.name)],
       ['year', [year]],
     ],
     search,

@@ -24,6 +24,7 @@ model User {
   addedToRooms        MediaItemRoom[]       @relation("AddedToRoom")
   passwordResetTokens PasswordResetToken[]
   pushSubscriptions   PushSubscription[]
+  tags                Tag[]
 }
 
 model Room {
@@ -73,6 +74,7 @@ model MediaItem {
   createdBy      User                  @relation("CreatedBy", fields: [createdByUserId], references: [id])
   preferences    UserMediaPreference[]
   mediaItemRooms MediaItemRoom[]
+  tags           MediaItemTag[]
 
   @@index([roomId])
   @@index([createdByUserId])
@@ -123,6 +125,33 @@ model MediaItemRoom {
   @@index([mediaItemId])
   @@index([roomId])
   @@index([addedByUserId])
+}
+
+// A person's private label for titles. Rooms group people; tags group titles for
+// one person, across every room and none. Never serialized to anyone else.
+model Tag {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String // As typed, shown to the user
+  nameKey   String // Case-folded name (see tagNameKey in lib/tags.ts), for uniqueness
+  createdAt DateTime @default(now())
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items MediaItemTag[]
+
+  @@unique([userId, nameKey])
+}
+
+model MediaItemTag {
+  tagId       String
+  mediaItemId String
+  createdAt   DateTime @default(now())
+
+  tag       Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  mediaItem MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+
+  @@id([tagId, mediaItemId])
+  @@index([mediaItemId])
 }
 
 model PasswordResetToken {

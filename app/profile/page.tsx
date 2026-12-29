@@ -23,6 +23,9 @@ import { ImportSection } from '@/components/settings/ImportSection'
 import { ProfileSection, ProfileUser } from '@/components/settings/ProfileSection'
 import { RoomsSection } from '@/components/settings/RoomsSection'
 import { SettingsRoom } from '@/components/settings/RoomCard'
+import { TagsSection } from '@/components/settings/TagsSection'
+import { RoomToTagModal } from '@/components/RoomToTagModal'
+import { useTags } from '@/components/useTags'
 import { SettingsCard, SettingsCardHeader } from '@/components/settings/SettingsCard'
 import { InviteRoomModal } from '@/components/settings/InviteRoomModal'
 import { ConfirmModal } from '@/components/settings/ConfirmModal'
@@ -33,9 +36,10 @@ import {
   JoinRoomModal,
 } from '@/components/settings/RoomFormModals'
 import { notifyRoomsChanged, ROOMS_CHANGED_EVENT } from '@/lib/rooms'
+import { browseTagHref } from '@/lib/tags'
 import { cn } from '@/lib/utils'
 
-type Tab = 'profile' | 'rooms'
+type Tab = 'profile' | 'rooms' | 'tags'
 
 type PendingConfirm =
   | { kind: 'delete'; room: SettingsRoom }
@@ -48,6 +52,7 @@ export default function ProfilePage() {
 
   const [user, setUser] = useState<ProfileUser | null>(null)
   const [rooms, setRooms] = useState<SettingsRoom[]>([])
+  const { tags } = useTags()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [activeTab, setActiveTab] = useState<Tab>('profile')
@@ -58,6 +63,7 @@ export default function ProfilePage() {
   const [inviteRoom, setInviteRoom] = useState<SettingsRoom | null>(null)
   const [membersRoom, setMembersRoom] = useState<SettingsRoom | null>(null)
   const [renamingRoom, setRenamingRoom] = useState<SettingsRoom | null>(null)
+  const [roomToTag, setRoomToTag] = useState<SettingsRoom | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null)
   const [showJoinModal, setShowJoinModal] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -326,12 +332,13 @@ export default function ProfilePage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'profile', label: 'Profile' },
     { id: 'rooms', label: rooms.length > 0 ? `Rooms (${rooms.length})` : 'Rooms' },
+    { id: 'tags', label: tags.length > 0 ? `Tags (${tags.length})` : 'Tags' },
   ]
 
   return (
     <div className={pageContainerClassName}>
       <PageHeaderBar className='pb-0'>
-        <PageHeader title='Settings' subtitle='Your profile and rooms.' className='mb-2' />
+        <PageHeader title='Settings' subtitle='Your profile, rooms and tags.' className='mb-2' />
         <div role='tablist' aria-label='Settings sections' className='-mb-px flex gap-1'>
           {tabs.map((tab) => {
             const selected = activeTab === tab.id
@@ -414,9 +421,20 @@ export default function ProfilePage() {
                 onInvite={setInviteRoom}
                 onMembers={setMembersRoom}
                 onRename={setRenamingRoom}
+                onTag={setRoomToTag}
                 onLeave={(room) => setPendingConfirm({ kind: 'leave', room })}
                 onDelete={(room) => setPendingConfirm({ kind: 'delete', room })}
               />
+            </div>
+
+            <div
+              role='tabpanel'
+              id='settings-panel-tags'
+              aria-labelledby='settings-tab-tags'
+              hidden={activeTab !== 'tags'}
+              className='motion-fade'
+            >
+              <TagsSection tags={tags} onOpen={(tag) => router.push(browseTagHref(tag.id))} />
             </div>
           </div>
         )}
@@ -439,6 +457,12 @@ export default function ProfilePage() {
         room={renamingRoom}
         onClose={() => setRenamingRoom(null)}
         onRenamed={handleRoomRenamed}
+      />
+
+      <RoomToTagModal
+        room={roomToTag}
+        onClose={() => setRoomToTag(null)}
+        onDone={(tag) => router.push(browseTagHref(tag.id))}
       />
 
       <ConfirmModal

@@ -15,6 +15,9 @@ import {
   visibleRoomInclude,
 } from '@/lib/visibility'
 import { resolveSubmission, SubmissionInfo } from '@/lib/media-attribution'
+import { parseGenres } from '@/lib/browse-list'
+import { serializeTags, taggedWithAll, viewerTagsInclude } from '@/lib/tag-store'
+import { TitleTag } from '@/lib/tags'
 
 // Favorites lift a title past one full excitement step (1 → 3 → 5), so a
 // neutral favorite outranks an otherwise-equal excited non-favorite. In room
@@ -35,6 +38,12 @@ export type RecommendationRequest = {
   mode: RecommendationMode
   typePreference?: string | null
   genres?: Array<string | number> | null
+  /**
+   * Only titles carrying all of these viewer tags. Picking a tag means choosing
+   * from a list the viewer made, so titles they (or everyone) have already seen
+   * are kept: "comfort watch" is mostly rewatches.
+   */
+  tagIds?: string[]
   /** Just Me only: drop titles another visible member is still excited to watch. */
   avoidOthersExcitement?: boolean
 }
@@ -60,6 +69,7 @@ export type RecommendationResult = {
   myPreference: VisibleMyPreference | null
   otherPreferences: VisibleOtherPreference[]
   submission: SubmissionInfo
+  tags: TitleTag[]
 }
 
 export type RecommendationOutcome =
@@ -148,16 +158,6 @@ function isWaitingToWatch(
   return preference.excitement > NEUTRAL_EXCITEMENT
 }
 
-function parseGenres(raw: string | null): string[] {
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
 /**
  * Ranked "what should we watch" candidates for one viewer.
  *
@@ -226,8 +226,11 @@ export async function buildRecommendations(
     membersByRoomId,
   }
 
+  const tagIds = input.tagIds ?? []
+  const fromTags = tagIds.length > 0
+
   const rawItems = await prisma.mediaItem.findMany({
-    where,
+    where: { AND: [where, ...taggedWithAll(viewerUserId, tagIds)] },
     include: {
       preferences: {
         where: { userId: { in: unionMemberIds(membersByRoomId, [viewerUserId]) } },
@@ -239,6 +242,7 @@ export async function buildRecommendations(
       mediaItemRooms: {
         include: visibleRoomInclude,
       },
+      tags: viewerTagsInclude(viewerUserId),
     },
   })
 
@@ -255,7 +259,7 @@ export async function buildRecommendations(
       if (selectedGenreNames.length > 0) {
         if (!item.genreNames.some((genre) => selectedGenreNames.includes(genre))) return false
       }
-      return !item.myPref?.isWatched
+      return fromTags || !item.myPref?.isWatched
     })
 
   const serialize = (
@@ -295,6 +299,7 @@ export async function buildRecommendations(
         visibleRoomIds,
         getVisibleMemberIds(visibleRoomIds, membersByRoomId),
       ),
+      tags: serializeTags(item.tags),
     }
   }
 
@@ -303,8 +308,8 @@ export async function buildRecommendations(
 
   if (mode === 'me') {
     // Just me: only titles the viewer wants to see, ranked by the viewer's
-    // own excitement (+ favorite boost).
-    const myItems = items.filter((item) => item.myPref?.status === 'HAVE_NOT_SEEN')
+    // own excitement (+ favorite boost). From a tag, everything in it counts.
+    const myItems = items.filter((item) => fromTags || item.myPref?.status === 'HAVE_NOT_SEEN')
 
     myItems.sort((a, b) => {
       const aExc = (a.myPref?.excitement || 0) + (a.myPref?.isFavorite ? FAVORITE_BOOST : 0)
@@ -328,7 +333,9 @@ export async function buildRecommendations(
   // Everyone: rank by how many visible members want to see it, then average
   // excitement (+ per-favorite boost). Personal-catalog titles that sit in none
   // of the viewer's rooms have no household signal, so they are left out here
-  // (they still surface in Just Me).
+  // (they still surface in Just Me). From a tag, titles nobody is waiting to see
+  // stay in as rewatches, below the ones somebody is, ranked by how the members
+  // who rated them felt.
   const viewerRoomIdSet = new Set(viewerRoomIds)
   const requireViewerRoom = roomId === 'all-rooms'
   const roomItems = items
@@ -338,13 +345,16 @@ export async function buildRecommendations(
       )
       if (requireViewerRoom && !inAViewerRoom) return null
       const interested = interestedOf(item)
-      if (interested.length === 0) return null
-      const totalExcitement = interested.reduce((sum, p) => sum + p.excitement, 0)
+      if (interested.length === 0 && !fromTags) return null
+      const ranked = interested.length > 0
+        ? interested
+        : item.preferences.filter((p) => p.ratedAt !== null)
+      const totalExcitement = ranked.reduce((sum, p) => sum + p.excitement, 0)
       return {
         item,
         interested,
         interestedCount: interested.length,
-        avgExcitement: totalExcitement / interested.length,
+        avgExcitement: ranked.length > 0 ? totalExcitement / ranked.length : 0,
         favoriteCount: item.preferences.filter((p) => p.isFavorite).length,
       }
     })

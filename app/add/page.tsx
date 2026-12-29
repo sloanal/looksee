@@ -41,6 +41,7 @@ import { MenuItem, MenuPanel, MenuTrigger } from '@/components/ui/menu'
 import { Notice } from '@/components/ui/notice'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { EMPTY_TAG_DRAFT, TagDraft, tagDraftNames, TagInput } from '@/components/TagInput'
 import { DuotoneIcon } from '@/components/DuotoneIcon'
 import {
   canViewTransition,
@@ -61,6 +62,7 @@ import {
   CardTitle,
   MediaCard,
 } from '@/components/MediaCard'
+import { notifyTagsChanged } from '@/lib/tags'
 import { getGenreNames } from '@/lib/tmdb-genres'
 import { cn } from '@/lib/utils'
 
@@ -172,6 +174,7 @@ export default function AddPage() {
   const [genres, setGenres] = useState('')
   const [recommendedByName, setRecommendedByName] = useState('')
   const [recommendationContext, setRecommendationContext] = useState('')
+  const [tagDraft, setTagDraft] = useState<TagDraft>(EMPTY_TAG_DRAFT)
   const [status, setStatus] = useState('have_not_seen')
   const [excitement, setExcitement] = useState(5)
   const [isConfirmDetailsEditable, setIsConfirmDetailsEditable] = useState(false)
@@ -270,6 +273,7 @@ export default function AddPage() {
     setGenres('')
     setRecommendedByName('')
     setRecommendationContext('')
+    setTagDraft(EMPTY_TAG_DRAFT)
     setStatus('have_not_seen')
     setExcitement(5)
     setIsConfirmDetailsEditable(false)
@@ -278,6 +282,7 @@ export default function AddPage() {
 
   const handleAdded = () => {
     notifyRoomsChanged()
+    if (tagDraftNames(tagDraft).length > 0) notifyTagsChanged()
     if (selectedResult) {
       const key = `${selectedResult.type}-${selectedResult.id}`
       setAddedResultKeys((prev) => new Set(prev).add(key))
@@ -346,6 +351,7 @@ export default function AddPage() {
         notes: null,
         recommendedByName: recommendedByName || null,
         recommendationContext: recommendationContext || null,
+        tags: tagDraftNames(tagDraft),
         ...clientSubmissionContext(),
       }
 
@@ -546,6 +552,10 @@ export default function AddPage() {
           </Select>
         </Field>
       </div>
+
+      <Field label='Your tags' htmlFor='add-tags' help='Only you see these.'>
+        <TagInput id='add-tags' value={tagDraft} onChange={setTagDraft} />
+      </Field>
     </>
   )
 

@@ -19,6 +19,15 @@ import {
 } from '@/lib/media-attribution'
 import { notifyRoomAdditions } from '@/lib/push'
 import { matchMediaSearch, myStatusWhere } from '@/lib/media-search'
+import { collectGenres, filterByGenres, parseGenres, sortBrowseItems } from '@/lib/browse-list'
+import {
+  addTagsToTitle,
+  parseTagIds,
+  serializeTags,
+  taggedWithAll,
+  viewerTagsInclude,
+} from '@/lib/tag-store'
+import { parseTagNames } from '@/lib/tags'
 
 // GET /api/rooms/[roomId]/media - Get media items with search/filter
 export async function GET(
@@ -69,16 +78,9 @@ export async function GET(
     filters.push({ type: type.toUpperCase() })
   }
 
-  // Filter by genre
-  const genres = searchParams.get('genres')
-  if (genres) {
-    const genreList = genres.split(',').map((g) => g.trim())
-    filters.push({
-      genres: {
-        contains: JSON.stringify(genreList[0]), // Simple contains check
-      },
-    })
-  }
+  // Filter by the viewer's tags: titles carrying every one of them.
+  const tagIds = parseTagIds(searchParams.get('tags'))
+  filters.push(...taggedWithAll(session.user.id, tagIds))
 
   const recommendedBy = searchParams.get('recommendedBy')
   if (recommendedBy) {
@@ -101,17 +103,20 @@ export async function GET(
     const statusWhere = myStatusWhere(session.user.id, myStatus)
     if (statusWhere) filters.push(statusWhere)
 
-    // Hide items explicitly marked watched by current user from room views.
-    filters.push({
-      NOT: {
-        preferences: {
-          some: {
-            userId: session.user.id,
-            isWatched: true,
+    // Hide items explicitly marked watched by current user from room views. A tag
+    // is a list the viewer made by hand, so it shows everything they put in it.
+    if (tagIds.length === 0) {
+      filters.push({
+        NOT: {
+          preferences: {
+            some: {
+              userId: session.user.id,
+              isWatched: true,
+            },
           },
         },
-      },
-    })
+      })
+    }
   }
 
   // Search is matched in memory over the room's scoped set (below), never in SQL:
@@ -133,6 +138,7 @@ export async function GET(
       mediaItemRooms: {
         include: visibleRoomInclude,
       },
+      tags: viewerTagsInclude(session.user.id),
     },
     orderBy: { createdAt: 'desc' },
   })
@@ -140,7 +146,6 @@ export async function GET(
   type LoadedItem = (typeof mediaItems)[number]
 
   const serialize = (item: LoadedItem) => {
-    const genres = item.genres ? JSON.parse(item.genres) : []
     const visibility = filterMediaVisibility(item, {
       viewerUserId: session.user.id,
       viewerRoomIds,
@@ -169,7 +174,7 @@ export async function GET(
       externalUrl: item.externalUrl,
       posterUrl: item.posterUrl,
       description: item.description,
-      genres,
+      genres: parseGenres(item.genres),
       runtimeMinutes: item.runtimeMinutes,
       rating: item.rating,
       releaseDate: item.releaseDate,
@@ -179,6 +184,7 @@ export async function GET(
       rooms: visibility.rooms,
       myPreference: visibility.myPreference,
       otherPreferences: visibility.otherPreferences,
+      tags: serializeTags(item.tags),
       preferenceCount: visibility.visiblePreferenceCount,
       submission: resolveSubmission(item, session.user.id, visibleRoomIds, visibleMemberIds),
       ...(matchedOn ? { matchedOn } : {}),
@@ -186,24 +192,19 @@ export async function GET(
   }
 
   type SerializedItem = NonNullable<ReturnType<typeof serialize>>
-  const items = mediaItems
+  let items = mediaItems
     .map(serialize)
     .filter((item): item is SerializedItem => item !== null)
 
-  // Sort options
-  const sortBy = searchParams.get('sortBy') || 'recent'
-  if (sortBy === 'myExcitement') {
-    items.sort((a, b) => {
-      const aExc = a.myPreference?.excitement || 0
-      const bExc = b.myPreference?.excitement || 0
-      return bExc - aExc
-    })
-  } else if (sortBy === 'roomExcitement') {
-    // This would require aggregating all preferences - simplified for now
-    items.sort((a, b) => b.preferenceCount - a.preferenceCount)
-  }
+  // The genres on offer come from the list before it is narrowed to one of them,
+  // so Browse can switch between genres that actually have titles.
+  const genres = collectGenres(items)
+  items = sortBrowseItems(
+    filterByGenres(items, searchParams.get('genres')),
+    searchParams.get('sortBy'),
+  )
 
-  return NextResponse.json({ items })
+  return NextResponse.json({ items, genres })
 }
 
 // POST /api/rooms/[roomId]/media - Create a new media item
@@ -261,6 +262,11 @@ export async function POST(
         { error: 'Title, type, status, and excitement are required' },
         { status: 400 },
       )
+    }
+
+    const tags = parseTagNames(body.tags)
+    if (!tags.ok) {
+      return NextResponse.json({ error: tags.error }, { status: 400 })
     }
 
     const validExcitementValues = [1, 3, 5]
@@ -391,6 +397,8 @@ export async function POST(
         ratedAt: now,
       },
     })
+
+    await addTagsToTitle(session.user.id, mediaItem.id, tags.names)
 
     return NextResponse.json({ mediaItem: serializePublicMediaItem(mediaItem) })
   } catch (error: any) {

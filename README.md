@@ -8,6 +8,7 @@ A multiplayer, collaborative movie & show recommendation engine and catalog.
 - **TMDB integration**: Search and add movies/shows from The Movie Database
 - **Personal preferences**: Rate titles with status (want to see, seen, etc.) and excitement levels (1-5)
 - **Smart recommendations**: Get personalized watch recommendations based on your preferences or the whole room's interests
+- **Private tags**: Label titles your own way ("comfort watch", "with mom") and filter Browse, search, or pick something to watch by them, across every room. Only you see your tags. Rooms are for people, tags are for sorting: a room only you are in can be turned into a tag, and a shared room can be copied to one
 - **Mobile-first design**: Optimized for mobile browsers with native-feeling interactions
 - **Bring your titles to a new room**: After creating or joining a room, Looksee offers to copy titles you already have into it — everything you want to watch, are excited about, favorited, have already seen, or added yourself, or a hand-picked selection from a searchable checklist. It only shares existing titles with the room; nothing is created or re-rated
 - **Letterboxd import**: Bring a watchlist in from a Letterboxd CSV export (their Settings → Data → Export your data), offered during onboarding and from Settings. Letterboxd has no public list API, so the export file is the only supported route; rows are matched against TMDB. You pick the status and excitement the films land on (excited about something you haven't seen, by default) and which rooms they go into — rows that carry star ratings keep those instead, coming in as already seen
@@ -112,6 +113,7 @@ The app uses Prisma with the following main models:
 - `RoomMembership`: Many-to-many relationship between users and rooms
 - `MediaItem`: Movies, shows, videos, or links in a room
 - `UserMediaPreference`: Per-user preferences for each media item (status, excitement, notes)
+- `Tag` / `MediaItemTag`: A user's private tags and the titles they're on
 
 ## API Routes
 
@@ -121,6 +123,9 @@ The app uses Prisma with the following main models:
 - `/api/rooms/[roomId]/unrated` - Unrated items for onboarding
 - `/api/rooms/[roomId]/recommendations` - Watch recommendations
 - `/api/media/[mediaItemId]/preference` - User preferences
+- `/api/media/[mediaItemId]/tags` - Set your tags on a title
+- `/api/tags` - List, rename and delete your tags
+- `/api/rooms/[roomId]/tag` - Turn a room into a tag, or copy it to one
 - `/api/tmdb/*` - TMDB API proxy
 
 ## Development

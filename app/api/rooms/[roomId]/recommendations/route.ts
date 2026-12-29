@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { buildRecommendations } from '@/lib/recommendations'
+import { parseTagIds } from '@/lib/tag-store'
 
 // POST /api/rooms/[roomId]/recommendations - Watch recommendations scoped to one room.
 // Legacy path: the app calls POST /api/recommendations?roomId=… instead. Kept
@@ -16,7 +17,7 @@ export async function POST(
   }
 
   const body = await request.json()
-  const { mode, typePreference, genres, avoidOthersExcitement } = body
+  const { mode, typePreference, genres, tagIds, avoidOthersExcitement } = body
 
   const outcome = await buildRecommendations({
     viewerUserId: session.user.id,
@@ -24,6 +25,7 @@ export async function POST(
     mode: mode === 'me' ? 'me' : 'room',
     typePreference,
     genres,
+    tagIds: parseTagIds(tagIds),
     avoidOthersExcitement: avoidOthersExcitement === true,
   })
 

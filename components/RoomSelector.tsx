@@ -123,7 +123,9 @@ export function RoomSelector({ menuAlign = 'start' }: RoomSelectorProps = {}) {
                 key={room.id}
                 icon={Sofa}
                 label={room.name}
-                hint={`Shared with ${otherCount} other${otherCount !== 1 ? 's' : ''}`}
+                hint={otherCount === 0
+                  ? 'Just you so far'
+                  : `Shared with ${otherCount} other${otherCount !== 1 ? 's' : ''}`}
                 count={formatTitleCount(room.unwatchedCount)}
                 selected={currentRoomId === room.id}
                 onSelect={() => handleSelect(room.id)}

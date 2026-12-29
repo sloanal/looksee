@@ -12,12 +12,12 @@ import {
   Pencil,
   Search,
   SearchX,
+  Tag,
   Trash2,
   Tv,
   Video,
 } from 'lucide-react'
 import { RoomSelector } from '@/components/RoomSelector'
-import { useRooms } from '@/components/useRooms'
 import { ConfirmModal } from '@/components/settings/ConfirmModal'
 import { RoomMembersAvatars } from '@/components/RoomMembersAvatars'
 import {
@@ -55,15 +55,24 @@ import {
 } from '@/components/MediaCard'
 import { MediaCardSkeletonList } from '@/components/MediaCardSkeleton'
 import { EditRoomsModal } from '@/components/EditRoomsModal'
+import { EditTagsModal } from '@/components/EditTagsModal'
+import { InviteRoomModal } from '@/components/settings/InviteRoomModal'
+import { RoomToTagModal, RoomToTagRoom } from '@/components/RoomToTagModal'
+import { SoloRoomNudge } from '@/components/SoloRoomNudge'
+import { TagBadges } from '@/components/TagBadges'
+import { TagSelect } from '@/components/TagSelect'
+import { RoomSummary, useRooms } from '@/components/useRooms'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { SubmissionInfo } from '@/components/SubmissionMeta'
 import { RatingFields } from '@/components/RatingFields'
 import { RatingLine } from '@/components/RatingLine'
 import { TitleDetailModal } from '@/components/TitleDetailModal'
+import { BROWSE_SORTS } from '@/lib/browse-list'
 import { matchesAnyToken } from '@/lib/search-normalize'
+import { browseTagHref, TitleTag } from '@/lib/tags'
 import { useViewer } from '@/lib/useViewer'
 
-type SearchMatchField = 'title' | 'recommender' | 'notes' | 'year'
+type SearchMatchField = 'title' | 'recommender' | 'notes' | 'tag' | 'year'
 
 function getTypeIcon(type: string) {
   const normalizedType = type.toLowerCase()
@@ -121,6 +130,7 @@ interface MediaItem {
     addedByName: string
   }>
   submission?: SubmissionInfo | null
+  tags?: TitleTag[]
   matchedOn?: SearchMatchField[]
 }
 
@@ -140,17 +150,27 @@ function searchMatchHint(item: MediaItem, query: string): string | null {
     else hints.push("Matches a housemate's recommender")
   }
   if (matchedOn.indexOf('notes') !== -1) hints.push('In your notes')
+  if (matchedOn.indexOf('tag') !== -1) {
+    const names = (item.tags ?? [])
+      .map((tag) => tag.name)
+      .filter((name) => matchesAnyToken(name, query))
+    if (names.length > 0) hints.push(`Tagged ${names.join(', ')}`)
+  }
   if (matchedOn.indexOf('year') !== -1 && item.releaseDate) {
     hints.push(`Released ${new Date(item.releaseDate).getFullYear()}`)
   }
   return hints.length > 0 ? hints.join(' · ') : null
 }
 
+const filterSelectClassName = 'flex-shrink-0 sm:flex-1 [&>select]:h-10'
+
 export default function BrowsePage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const searchParams = useSearchParams()
   const roomId = searchParams.get('roomId')
+  // `?tag=` opens Browse on one tag (from Settings, or a room just turned into one).
+  const tagParam = searchParams.get('tag')
   const isWatchedView = roomId === 'watched'
   const isNoRoomsView = roomId === 'no-rooms'
   const selectedRoomName = useSelectedRoomName()
@@ -166,6 +186,10 @@ export default function BrowsePage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [myStatusFilter, setMyStatusFilter] = useState('all')
+  const [genreFilter, setGenreFilter] = useState('all')
+  const [genreOptions, setGenreOptions] = useState<string[]>([])
+  const [sortBy, setSortBy] = useState('recent')
+  const [tagFilter, setTagFilter] = useState<string[]>(() => (tagParam ? [tagParam] : []))
   const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null)
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -173,6 +197,9 @@ export default function BrowsePage() {
   const [tooltipTimeout, setTooltipTimeout] = useState<NodeJS.Timeout | null>(null)
   const [detailModalItem, setDetailModalItem] = useState<MediaItem | null>(null)
   const [editingRoomsItem, setEditingRoomsItem] = useState<MediaItem | null>(null)
+  const [editingTagsItem, setEditingTagsItem] = useState<MediaItem | null>(null)
+  const [invitingRoom, setInvitingRoom] = useState<RoomSummary | null>(null)
+  const [roomToTag, setRoomToTag] = useState<RoomToTagRoom | null>(null)
   const [removingItem, setRemovingItem] = useState<
     { item: MediaItem; room: { id: string; name: string } } | null
   >(null)
@@ -183,12 +210,19 @@ export default function BrowsePage() {
   // filter or an edit reloads it.
   const listMotion = useReloadMotion(loading)
 
+  // Only the newest request may fill the list, however the responses arrive.
+  const latestLoadRef = useRef(0)
+
   const loadItems = useCallback(async () => {
+    const load = ++latestLoadRef.current
     setLoading(true)
     const params = new URLSearchParams()
     if (debouncedSearch) params.set('search', debouncedSearch)
     if (typeFilter !== 'all') params.set('type', typeFilter)
     if (myStatusFilter !== 'all') params.set('myStatus', myStatusFilter)
+    if (genreFilter !== 'all') params.set('genres', genreFilter)
+    if (tagFilter.length > 0) params.set('tags', tagFilter.join(','))
+    if (sortBy !== 'recent') params.set('sortBy', sortBy)
 
     try {
       let url: string
@@ -214,6 +248,8 @@ export default function BrowsePage() {
         return
       }
       const data = await res.json()
+      if (load !== latestLoadRef.current) return
+      setGenreOptions(data.genres ?? [])
       if (data.items) {
         setItems(data.items)
       } else {
@@ -222,11 +258,40 @@ export default function BrowsePage() {
       }
     } catch (err) {
       console.error('Failed to load items:', err)
-      setItems([])
+      if (load === latestLoadRef.current) setItems([])
     } finally {
-      setLoading(false)
+      if (load === latestLoadRef.current) setLoading(false)
     }
-  }, [roomId, debouncedSearch, typeFilter, myStatusFilter])
+  }, [roomId, debouncedSearch, typeFilter, myStatusFilter, genreFilter, tagFilter, sortBy])
+
+  const clearFilters = useCallback(() => {
+    setSearch('')
+    setDebouncedSearch('')
+    setTypeFilter('all')
+    setMyStatusFilter('all')
+    setGenreFilter('all')
+    setTagFilter([])
+  }, [])
+
+  // A tag link shows the whole tag, so it replaces whatever was filtered before.
+  // The room picker drops the param while the picked tags carry on in state.
+  const openedTagRef = useRef(tagParam)
+  useEffect(() => {
+    if (tagParam === openedTagRef.current) return
+    openedTagRef.current = tagParam
+    if (!tagParam) return
+    clearFilters()
+    setTagFilter([tagParam])
+  }, [tagParam, clearFilters])
+
+  const dropTagParam = () => {
+    if (tagParam) router.replace(`/browse?roomId=${roomId ?? 'all-rooms'}`, { scroll: false })
+  }
+
+  const changeTagFilter = (tagIds: string[]) => {
+    setTagFilter(tagIds)
+    dropTagParam()
+  }
 
   // Debounce search input
   useEffect(() => {
@@ -418,6 +483,16 @@ export default function BrowsePage() {
     setDetailModalItem((prev) => (prev ? patch(prev) : prev))
   }
 
+  const applyTags = (itemId: string, tags: TitleTag[]) => {
+    const patch = (item: MediaItem): MediaItem => (item.id === itemId ? { ...item, tags } : item)
+    // A title that lost a tag being filtered on leaves the list with it.
+    const stillListed = tagFilter.every((tagId) => tags.some((tag) => tag.id === tagId))
+    setItems((prev) =>
+      stillListed ? prev.map(patch) : prev.filter((item) => item.id !== itemId)
+    )
+    setDetailModalItem((prev) => (prev ? patch(prev) : prev))
+  }
+
   const handleRemoveFromWatched = async (itemId: string) => {
     setMarkingWatchedItemId(itemId)
     try {
@@ -439,6 +514,13 @@ export default function BrowsePage() {
       setMarkingWatchedItemId(null)
     }
   }
+
+  const hasFilters = typeFilter !== 'all' || myStatusFilter !== 'all' || genreFilter !== 'all' ||
+    tagFilter.length > 0
+  // Keep the picked genre in the menu when the current list has none of it.
+  const genreChoices = genreFilter === 'all' || genreOptions.includes(genreFilter)
+    ? genreOptions
+    : [genreFilter, ...genreOptions]
 
   return (
     <div className={pageContainerClassName}>
@@ -474,12 +556,30 @@ export default function BrowsePage() {
             />
           </div>
 
-          <div className='flex gap-2'>
+          {/* One row that scrolls sideways on phones, so the sticky header stays short. */}
+          <div className='no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5'>
+            <Select
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              aria-label='Genre'
+              className={cn(filterSelectClassName, 'max-w-[11rem] sm:max-w-none')}
+            >
+              <option value='all'>All Genres</option>
+              {genreChoices.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
+            </Select>
+
+            <TagSelect
+              value={tagFilter}
+              onChange={changeTagFilter}
+              aria-label='Tags'
+              className='h-10 max-w-[10rem] flex-shrink-0 sm:max-w-none sm:flex-1'
+            />
+
             <Select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               aria-label='Type'
-              className='flex-1 [&>select]:h-10'
+              className={filterSelectClassName}
             >
               <option value='all'>All Types</option>
               <option value='movie'>Movies</option>
@@ -492,7 +592,7 @@ export default function BrowsePage() {
               value={myStatusFilter}
               onChange={(e) => setMyStatusFilter(e.target.value)}
               aria-label='My status'
-              className='flex-1 [&>select]:h-10'
+              className={filterSelectClassName}
             >
               <option value='all'>All Items</option>
               <option value='unrated'>Unrated</option>
@@ -503,11 +603,29 @@ export default function BrowsePage() {
               <option value='neutral'>Neutral</option>
               <option value='not_excited'>Not excited</option>
             </Select>
+
+            <Select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label='Sort by'
+              className={filterSelectClassName}
+            >
+              {BROWSE_SORTS.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </Select>
           </div>
         </div>
       </PageHeaderBar>
 
       <PageContent className='space-y-4'>
+        {selectedRoom && selectedRoom.memberCount === 1 && selectedRoom.mediaItemCount > 0 && (
+          <SoloRoomNudge
+            roomId={selectedRoom.id}
+            onInvite={() => setInvitingRoom(selectedRoom)}
+            onTurnIntoTag={() => setRoomToTag(selectedRoom)}
+          />
+        )}
         <div
           ref={scrollContainerRef}
           data-motion={listMotion}
@@ -518,12 +636,26 @@ export default function BrowsePage() {
             : items.length === 0
             ? (
               <EmptyState
-                icon={debouncedSearch ? SearchX : Film}
+                icon={debouncedSearch || hasFilters ? SearchX : Film}
                 title={debouncedSearch
                   ? `No saved items match "${debouncedSearch}"`
+                  : hasFilters
+                  ? 'Nothing matches these filters'
                   : 'No saved items found'}
-                description={debouncedSearch ? "Can't find what you're looking for?" : undefined}
-                action={debouncedSearch
+                description={debouncedSearch && !hasFilters ? "Can't find what you're looking for?" : undefined}
+                action={hasFilters
+                  ? (
+                    <Button
+                      variant='outline'
+                      onClick={() => {
+                        clearFilters()
+                        dropTagParam()
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )
+                  : debouncedSearch
                   ? (
                     <Button
                       onClick={() => {
@@ -541,6 +673,7 @@ export default function BrowsePage() {
             )
             : (
               items.map((item) => {
+                const isWatched = isWatchedView || item.myPreference?.isWatched === true
                 const canDelete = item.createdByUserId === session?.user?.id
                 const hint = searchMatchHint(item, debouncedSearch)
                 const hasRatingRows = Boolean(item.myPreference) ||
@@ -568,11 +701,11 @@ export default function BrowsePage() {
                       {openMenuId === item.id && (
                         <MenuPanel className='z-[9] w-max'>
                           <MenuItem
-                            icon={isWatchedView ? Eye : EyeOff}
+                            icon={isWatched ? Eye : EyeOff}
                             onClick={(e) => {
                               e.preventDefault()
                               e.stopPropagation()
-                              if (isWatchedView) {
+                              if (isWatched) {
                                 handleRemoveFromWatched(item.id)
                               } else {
                                 handleMarkAsWatched(item.id)
@@ -582,9 +715,20 @@ export default function BrowsePage() {
                           >
                             {markingWatchedItemId === item.id
                               ? 'Saving...'
-                              : isWatchedView
+                              : isWatched
                               ? 'Mark unwatched'
                               : 'Mark as watched'}
+                          </MenuItem>
+                          <MenuItem
+                            icon={Tag}
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setOpenMenuId(null)
+                              setEditingTagsItem(item)
+                            }}
+                          >
+                            {item.tags && item.tags.length > 0 ? 'Edit tags' : 'Add tags'}
                           </MenuItem>
                           <MenuItem
                             icon={Pencil}
@@ -668,6 +812,7 @@ export default function BrowsePage() {
                             </Badge>
                           )}
                           <CardGenres genres={item.genres} maxDisplay={3} />
+                          <TagBadges tags={item.tags} className='mb-1.5' />
                           {item.description && (
                             <CardDescription lineClamp={2}>{item.description}</CardDescription>
                           )}
@@ -760,9 +905,26 @@ export default function BrowsePage() {
           item={detailModalItem}
           viewer={viewer}
           onFavoriteChange={(isFavorite) => applyFavorite(detailModalItem.id, isFavorite)}
+          onTagsChange={(tags) => applyTags(detailModalItem.id, tags)}
           onClose={() => setDetailModalItem(null)}
         />
       )}
+
+      {editingTagsItem && (
+        <EditTagsModal
+          item={editingTagsItem}
+          onClose={() => setEditingTagsItem(null)}
+          onSaved={(tags) => applyTags(editingTagsItem.id, tags)}
+        />
+      )}
+
+      <InviteRoomModal room={invitingRoom} onClose={() => setInvitingRoom(null)} />
+
+      <RoomToTagModal
+        room={roomToTag}
+        onClose={() => setRoomToTag(null)}
+        onDone={(tag) => router.push(browseTagHref(tag.id))}
+      />
 
       {editingRoomsItem && (
         <EditRoomsModal

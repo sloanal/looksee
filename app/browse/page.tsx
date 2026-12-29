@@ -566,7 +566,7 @@ export default function BrowsePage() {
                         }}
                       />
                       {openMenuId === item.id && (
-                        <MenuPanel className='z-[9]'>
+                        <MenuPanel className='z-[9] w-max'>
                           <MenuItem
                             icon={isWatchedView ? Eye : EyeOff}
                             onClick={(e) => {

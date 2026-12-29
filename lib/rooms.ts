@@ -26,10 +26,11 @@ export function isVirtualRoomId(roomId: string | null | undefined): boolean {
 /**
  * Who may remove a title from a room (shared by DELETE /api/media/[id],
  * PATCH /api/media/[id]/rooms, DELETE /api/rooms/[roomId]/media/[id] and the
- * Browse UI, so the buttons offered match what the server allows): the title's creator may remove it from any room
- * they belong to; any other member may remove it only from a room where they
- * added it (MediaItemRoom.addedByUserId) or which they own. Hard deletion of
- * the global MediaItem is a separate, stricter rule owned by DELETE.
+ * Browse UI, so the buttons offered match what the server allows): the title's
+ * creator may remove it from any room they belong to; any other member may
+ * remove it only from a room where they added it (MediaItemRoom.addedByUserId)
+ * or which they own. Hard deletion of the global MediaItem is a separate,
+ * stricter rule owned by DELETE /api/media/[id].
  */
 export function userMayRemoveFromRoom(input: {
   userId: string

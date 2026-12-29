@@ -6,12 +6,14 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal, ModalBody, ModalFooter, ModalHeader, useModal } from '@/components/ui/modal'
 import { Skeleton } from '@/components/ui/skeleton'
+import { userMayRemoveFromRoom } from '@/lib/rooms'
 import { clientSubmissionContext } from '@/lib/submission-context'
 import { cn } from '@/lib/utils'
 
 interface Room {
   id: string
   name: string
+  role: string
 }
 
 const PERSONAL_ROOM_NAME = 'my stuff'
@@ -25,6 +27,8 @@ interface MediaItemRoom {
 
 interface EditRoomsModalProps {
   mediaItemId: string
+  /** The title's creator, who may take it out of any room they belong to. */
+  createdByUserId?: string
   currentRooms: MediaItemRoom[]
   onClose: () => void
   onSave: () => void
@@ -38,10 +42,14 @@ export function EditRoomsModal(props: EditRoomsModalProps) {
   )
 }
 
-function EditRoomsBody({ mediaItemId, currentRooms, onSave }: EditRoomsModalProps) {
+function EditRoomsBody(
+  { mediaItemId, createdByUserId, currentRooms, onSave }: EditRoomsModalProps,
+) {
   const { data: session } = useSession()
   const { handleClose } = useModal()
   const [allRooms, setAllRooms] = useState<Room[]>([])
+  // A room-focused card only lists that one room, so the fetched list replaces this.
+  const [itemRooms, setItemRooms] = useState<MediaItemRoom[]>(currentRooms)
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -61,10 +69,10 @@ function EditRoomsBody({ mediaItemId, currentRooms, onSave }: EditRoomsModalProp
           )
           setAllRooms(filteredRooms)
           if (itemRoomsRes.ok) {
-            const itemRooms = await itemRoomsRes.json()
-            setSelectedRoomIds(
-              (itemRooms.rooms || []).map((room: MediaItemRoom) => room.id),
-            )
+            const itemRoomsData = await itemRoomsRes.json()
+            const fetchedRooms: MediaItemRoom[] = itemRoomsData.rooms || []
+            setItemRooms(fetchedRooms)
+            setSelectedRoomIds(fetchedRooms.map((room) => room.id))
           } else {
             setSelectedRoomIds(currentRooms.map((r) => r.id))
           }
@@ -79,22 +87,13 @@ function EditRoomsBody({ mediaItemId, currentRooms, onSave }: EditRoomsModalProp
     loadRooms()
   }, [currentRooms, mediaItemId])
 
+  const viewerId = session?.user?.id
+  const ownedRoomIds = new Set(allRooms.filter((r) => r.role === 'owner').map((r) => r.id))
+
   const handleToggleRoom = (roomId: string) => {
-    setSelectedRoomIds((prev) => {
-      if (prev.includes(roomId)) {
-        // Check if user can remove this room
-        const room = currentRooms.find((r) => r.id === roomId)
-        if (room && room.addedByUserId !== session?.user?.id) {
-          alert(
-            `You cannot remove this item from "${room.name}" because you did not add it to this room.`,
-          )
-          return prev
-        }
-        return prev.filter((id) => id !== roomId)
-      } else {
-        return [...prev, roomId]
-      }
-    })
+    setSelectedRoomIds((prev) =>
+      prev.includes(roomId) ? prev.filter((id) => id !== roomId) : [...prev, roomId]
+    )
   }
 
   const handleSave = async () => {
@@ -126,7 +125,7 @@ function EditRoomsBody({ mediaItemId, currentRooms, onSave }: EditRoomsModalProp
     <>
       <ModalHeader
         title='Edit rooms'
-        description='Choose which rooms this title belongs to. You can only remove it from rooms you added it to.'
+        description='Choose which rooms this title belongs to. You can take it out of rooms you own or added it to.'
       />
       <ModalBody>
         {loading
@@ -140,9 +139,15 @@ function EditRoomsBody({ mediaItemId, currentRooms, onSave }: EditRoomsModalProp
             <div className='space-y-2'>
               {allRooms.map((room) => {
                 const isSelected = selectedRoomIds.includes(room.id)
-                const currentRoom = currentRooms.find((r) => r.id === room.id)
+                const currentRoom = itemRooms.find((r) => r.id === room.id)
                 const canRemove = !currentRoom ||
-                  currentRoom.addedByUserId === session?.user?.id
+                  (Boolean(viewerId) && userMayRemoveFromRoom({
+                    userId: viewerId!,
+                    isCreator: createdByUserId === viewerId,
+                    addedByUserId: currentRoom.addedByUserId,
+                    ownedRoomIds,
+                    roomId: room.id,
+                  }))
                 const locked = !canRemove && isSelected
 
                 return (

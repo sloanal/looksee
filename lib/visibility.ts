@@ -156,25 +156,6 @@ export async function userCanAccessMediaItem(
   return mediaItem.mediaItemRooms.length > 0
 }
 
-/**
- * Who may remove a title from a room (shared by DELETE /api/media/[id] and
- * PATCH /api/media/[id]/rooms): the title's creator may remove it from any room
- * they belong to; any other member may remove it only from a room where they
- * added it (MediaItemRoom.addedByUserId) or which they own. Hard deletion of
- * the global MediaItem is a separate, stricter rule owned by DELETE.
- */
-export function userMayRemoveFromRoom(input: {
-  userId: string
-  isCreator: boolean
-  addedByUserId: string
-  ownedRoomIds: ReadonlySet<string>
-  roomId: string
-}): boolean {
-  if (input.isCreator) return true
-  if (input.addedByUserId === input.userId) return true
-  return input.ownedRoomIds.has(input.roomId)
-}
-
 export const visibleRoomInclude = {
   room: {
     select: { id: true, name: true },

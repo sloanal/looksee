@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Film,
+  FolderMinus,
   Link as LinkIcon,
   Pencil,
   Search,
@@ -16,6 +17,8 @@ import {
   Video,
 } from 'lucide-react'
 import { RoomSelector } from '@/components/RoomSelector'
+import { useRooms } from '@/components/useRooms'
+import { ConfirmModal } from '@/components/settings/ConfirmModal'
 import { RoomMembersAvatars } from '@/components/RoomMembersAvatars'
 import {
   pageContainerClassName,
@@ -36,7 +39,7 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useReloadMotion } from '@/lib/motion'
-import { notifyRoomsChanged } from '@/lib/rooms'
+import { notifyRoomsChanged, userMayRemoveFromRoom } from '@/lib/rooms'
 import {
   CardBand,
   CardContent,
@@ -151,6 +154,9 @@ export default function BrowsePage() {
   const isWatchedView = roomId === 'watched'
   const isNoRoomsView = roomId === 'no-rooms'
   const selectedRoomName = useSelectedRoomName()
+  const { rooms: myRooms } = useRooms()
+  // Set only when one real room is picked, not All Rooms / Watched / No rooms yet.
+  const selectedRoom = myRooms.find((room) => room.id === roomId) ?? null
 
   const viewer = useViewer()
 
@@ -167,6 +173,10 @@ export default function BrowsePage() {
   const [tooltipTimeout, setTooltipTimeout] = useState<NodeJS.Timeout | null>(null)
   const [detailModalItem, setDetailModalItem] = useState<MediaItem | null>(null)
   const [editingRoomsItem, setEditingRoomsItem] = useState<MediaItem | null>(null)
+  const [removingItem, setRemovingItem] = useState<
+    { item: MediaItem; room: { id: string; name: string } } | null
+  >(null)
+  const [deletingItem, setDeletingItem] = useState<MediaItem | null>(null)
   const [markingWatchedItemId, setMarkingWatchedItemId] = useState<string | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   // Cards cascade in the first time the list lands, then just fade in when a
@@ -308,28 +318,38 @@ export default function BrowsePage() {
     }
   }, [tooltipTimeout])
 
-  const handleDelete = async (item: MediaItem) => {
-    if (!confirm('Are you sure you want to delete this item? This action cannot be undone.')) {
-      return
-    }
+  const canRemoveFromSelectedRoom = (item: MediaItem): boolean => {
+    const userId = session?.user?.id
+    const itemRoom = item.rooms?.find((room) => room.id === selectedRoom?.id)
+    if (!userId || !selectedRoom || !itemRoom) return false
+    return userMayRemoveFromRoom({
+      userId,
+      isCreator: item.createdByUserId === userId,
+      addedByUserId: itemRoom.addedByUserId,
+      ownedRoomIds: new Set(selectedRoom.role === 'owner' ? [selectedRoom.id] : []),
+      roomId: selectedRoom.id,
+    })
+  }
 
-    try {
-      const res = await fetch(`/api/media/${item.id}`, {
-        method: 'DELETE',
-      })
-
-      if (res.ok) {
-        setOpenMenuId(null)
-        loadItems()
-        notifyRoomsChanged()
-      } else {
-        const data = await res.json()
-        alert(data.error || 'Failed to delete item')
-      }
-    } catch (err) {
-      console.error('Failed to delete:', err)
-      alert('Failed to delete item')
+  // Both resolve with a message on failure, which ConfirmModal shows inline.
+  const removeFromRoom = async (item: MediaItem, roomId: string): Promise<string | void> => {
+    const res = await fetch(`/api/rooms/${roomId}/media/${item.id}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      return data.error || 'Failed to remove title from room'
     }
+    loadItems()
+    notifyRoomsChanged()
+  }
+
+  const deleteItem = async (item: MediaItem): Promise<string | void> => {
+    const res = await fetch(`/api/media/${item.id}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      return data.error || 'Failed to delete item'
+    }
+    loadItems()
+    notifyRoomsChanged()
   }
 
   const handleDeleteHover = (itemId: string, canDelete: boolean) => {
@@ -577,6 +597,19 @@ export default function BrowsePage() {
                           >
                             Edit details
                           </MenuItem>
+                          {selectedRoom && canRemoveFromSelectedRoom(item) && (
+                            <MenuItem
+                              icon={FolderMinus}
+                              onClick={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setOpenMenuId(null)
+                                setRemovingItem({ item, room: selectedRoom })
+                              }}
+                            >
+                              Remove from this room
+                            </MenuItem>
+                          )}
                           <div className='relative'>
                             <MenuItem
                               icon={Trash2}
@@ -586,7 +619,7 @@ export default function BrowsePage() {
                                 e.stopPropagation()
                                 if (canDelete) {
                                   setOpenMenuId(null)
-                                  handleDelete(item)
+                                  setDeletingItem(item)
                                 }
                               }}
                               onMouseEnter={() => handleDeleteHover(item.id, canDelete)}
@@ -594,7 +627,7 @@ export default function BrowsePage() {
                               disabled={!canDelete}
                               className={cn(!canDelete && 'text-muted-foreground')}
                             >
-                              Delete
+                              {item.rooms?.length ? 'Delete from all rooms' : 'Delete'}
                             </MenuItem>
                             {tooltipItemId === item.id && !canDelete && (
                               <div className='absolute bottom-full left-0 z-50 mb-2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-pop'>
@@ -734,6 +767,7 @@ export default function BrowsePage() {
       {editingRoomsItem && (
         <EditRoomsModal
           mediaItemId={editingRoomsItem.id}
+          createdByUserId={editingRoomsItem.createdByUserId}
           currentRooms={editingRoomsItem.rooms || []}
           onClose={() => setEditingRoomsItem(null)}
           onSave={() => {
@@ -743,6 +777,48 @@ export default function BrowsePage() {
           }}
         />
       )}
+
+      <ConfirmModal
+        open={removingItem !== null}
+        title={removingItem ? `Remove from ${removingItem.room.name}?` : ''}
+        description={removingItem && (
+          <p>
+            {removingItem.item.title}{' '}
+            will no longer show up in this room for anyone in it. It stays in any other rooms it&apos;s
+            in, and everyone keeps their ratings.
+          </p>
+        )}
+        confirmLabel='Remove'
+        busyLabel='Removing...'
+        onConfirm={() =>
+          removingItem ? removeFromRoom(removingItem.item, removingItem.room.id) : undefined}
+        onClose={() => setRemovingItem(null)}
+      />
+
+      <ConfirmModal
+        open={deletingItem !== null}
+        title={deletingItem ? `Delete ${deletingItem.title}?` : ''}
+        description={deletingItem?.rooms?.length
+          ? (
+            <>
+              <p>
+                This removes it from every room you&apos;re in, and its ratings can be deleted for
+                everyone. This cannot be undone.
+              </p>
+              <p>
+                {selectedRoom
+                  ? 'To take it out of just this room, choose "Remove from this room" instead.'
+                  : 'To take it out of just one room, tap the room names at the top of its card instead.'}
+              </p>
+            </>
+          )
+          : <p>This cannot be undone.</p>}
+        confirmLabel='Delete'
+        busyLabel='Deleting...'
+        destructive
+        onConfirm={() => deletingItem ? deleteItem(deletingItem) : undefined}
+        onClose={() => setDeletingItem(null)}
+      />
     </div>
   )
 }
